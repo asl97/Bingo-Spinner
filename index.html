@@ -40,6 +40,10 @@
             font-size: 5vw;
         }
 
+        #batch_printer_wrapper form, #Batch_Option_Background {
+            max-width: 100%;
+        }
+
         #start_button{
             margin-top: 2vw;
             font-size: 5vw;
@@ -299,6 +303,11 @@
         <div>
             <label>smaller card id (for issue on mobile): </label><input id="Batch_Option_Small_Card_ID" type="checkbox" ></input>
         </div>
+        <form>
+            <label for="Batch_Option_Background">background image: </label>
+            <input id="Batch_Option_Background" type="file" accept="image/*">
+            <button type="reset">Clear background</button>
+        </form>
     </div>
 
     <div id='cards_wrapper'>
@@ -1617,7 +1626,7 @@
                             return
                         }
                         let numbers = this.bingo.cards.serializer.from_card_id(card_id);
-                        this.print_batch([{numbers, card_id}], true);
+                        this.print_cards([{numbers, card_id}], true);
                     } else {
                         this.print();
                     }
@@ -1728,6 +1737,19 @@
                                 break-inside: 'avoid';
                                 page-break-after: always;
                             }
+                            .with_background {
+                                position: relative;
+                                width: max-content;
+                            }
+                            .with_background img {
+                                position: absolute;
+                                inset: 0;
+                                width: 100%;
+                                height: 100%;
+                                object-fit: cover;
+                                opacity: 0.25;
+                                z-index: -1;
+                            }
                         </style>`);
 
                 head.appendChild(print_frag);
@@ -1736,6 +1758,11 @@
             }
 
             print_batch(cards, barcode=false){
+                let background = document.getElementById("Batch_Option_Background").files[0];
+                return this.print_cards(cards, barcode, background);
+            }
+
+            print_cards(cards, barcode, background){
                 let fixed_size = document.getElementById("Batch_Option_Fixed_Size").checked;
                 let classic = document.getElementById("Batch_Option_Classic").checked;
                 let small_id = document.getElementById("Batch_Option_Small_Card_ID").checked;
@@ -1818,10 +1845,44 @@
                     batch_cards.push(printer_card.outerHTML);
                 }
                 let head = this.batch_head_style();
-                var a = window.open('', '', 'height=500, width=500');
-                a.document.write('<html>'+head+'<body>'+batch_cards.join('')+'</body></html>');
-                a.document.close();
-                a.print();
+                let popup = window.open('', '', 'height=500, width=500');
+                if (!popup){
+                    this.print_error("Allow pop-ups to print cards.");
+                    return;
+                }
+                popup.document.write('<html>'+head+'<body>'+batch_cards.join('')+'</body></html>');
+                popup.document.close();
+                if (background) return this.print_with_background(popup, background);
+                popup.print();
+            }
+
+            async print_with_background(popup, background){
+                // A regular image prints even when the browser skips CSS backgrounds.
+                let url = URL.createObjectURL(background);
+                try {
+                    let grids = popup.document.querySelectorAll('.printer_card .card');
+                    await Promise.all(Array.from(grids, grid=>{
+                        let image = popup.document.createElement('img');
+                        image.alt = '';
+                        image.src = url;
+                        grid.parentElement.classList.add('with_background');
+                        grid.before(image);
+                        return image.decode();
+                    }));
+                    if (!popup.closed) popup.print();
+                } catch {
+                    if (popup.closed) return;
+                    popup.close();
+                    this.print_error("Could not print the background. Choose another image or clear the background.");
+                } finally {
+                    URL.revokeObjectURL(url);
+                }
+            }
+
+            print_error(message){
+                let alert = document.getElementById('alert');
+                alert.querySelector('p').textContent = message;
+                alert.showModal();
             }
 
             print(){
