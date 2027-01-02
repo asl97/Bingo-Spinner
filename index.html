@@ -1852,21 +1852,24 @@
                 }
                 popup.document.write('<html>'+head+'<body>'+batch_cards.join('')+'</body></html>');
                 popup.document.close();
-                if (background) return this.print_with_background(popup, background);
-                popup.print();
+                if (background){
+                    this.print_with_background(popup, background);
+                } else {
+                    popup.print();
+                }
             }
 
             async print_with_background(popup, background){
                 // A regular image prints even when the browser skips CSS backgrounds.
                 let url = URL.createObjectURL(background);
                 try {
-                    let grids = popup.document.querySelectorAll('.printer_card .card');
+                    let grids = popup.document.querySelectorAll('.printer_card');
                     await Promise.all(Array.from(grids, grid=>{
                         let image = popup.document.createElement('img');
                         image.alt = '';
                         image.src = url;
-                        grid.parentElement.classList.add('with_background');
-                        grid.before(image);
+                        grid.classList.add('with_background');
+                        grid.appendChild(image);
                         return image.decode();
                     }));
                     if (!popup.closed) popup.print();
